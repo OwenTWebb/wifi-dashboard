@@ -1,0 +1,1908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WiFi Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & Base ─────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0f1117;
+      --surface: #1a1d27;
+      --surface2:#1e2235;
+      --border:  #2a2d3a;
+      --text:    #e2e8f0;
+      --muted:   #64748b;
+      --accent:  #6366f1;
+      --green:   #22c55e;
+      --lime:    #84cc16;
+      --yellow:  #f59e0b;
+      --orange:  #f97316;
+      --red:     #ef4444;
+      --blue:    #38bdf8;
+      --radius:  12px;
+      --gap:     16px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    /* ── Header ───────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    header h1 { font-size: 17px; font-weight: 700; letter-spacing: -.3px; }
+    header h1 span { color: var(--accent); }
+
+    .header-right { display: flex; align-items: center; gap: 10px; }
+
+    #status-badge { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    #status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted); transition: background .3s;
+    }
+    #status-dot.connected    { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    #status-dot.disconnected { background: var(--red);   box-shadow: 0 0 8px var(--red);   }
+
+    /* ── Layout ───────────────────────────────────── */
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      display: grid;
+      gap: var(--gap);
+      grid-template-columns: repeat(12, 1fr);
+    }
+
+    /* ── Cards ────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .section-header .card-title { margin-bottom: 0; }
+
+    /* ── Signal Card ──────────────────────────────── */
+    #card-signal { grid-column: span 3; }
+
+    .signal-main { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 10px; }
+
+    #signal-value {
+      font-size: 56px;
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      transition: color .4s;
+    }
+
+    .signal-unit { font-size: 15px; color: var(--muted); padding-bottom: 8px; }
+
+    .signal-label {
+      font-size: 12px; font-weight: 600;
+      padding: 2px 9px; border-radius: 99px; margin-bottom: 6px;
+    }
+
+    .bars { display: flex; align-items: flex-end; gap: 3px; height: 28px; margin-top: 6px; }
+    .bar {
+      width: 9px; border-radius: 3px 3px 0 0;
+      background: var(--border);
+      transition: background .4s, height .4s;
+    }
+
+    /* ── Stats Card ───────────────────────────────── */
+    #card-stats { grid-column: span 9; }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .stat-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 13px;
+      border-left: 3px solid var(--border);
+      transition: border-left-color .4s;
+    }
+
+    .stat-label {
+      font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .6px;
+    }
+    .stat-value {
+      font-size: 17px; font-weight: 700; margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* ── Metric Row (Speed / Latency / Network) ───── */
+    #card-speed   { grid-column: span 4; }
+    #card-latency { grid-column: span 4; }
+    #card-network { grid-column: span 4; }
+
+    /* Speed */
+    .speed-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+    .speed-row  { display: flex; align-items: baseline; gap: 7px; }
+    .speed-dir  { font-size: 17px; font-weight: 700; color: var(--muted); width: 18px; flex-shrink: 0; }
+    .speed-val  { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; transition: color .4s; }
+    .speed-unit { font-size: 13px; color: var(--muted); }
+    .speed-sub  { font-size: 11px; color: var(--muted); }
+
+    /* Latency */
+    .latency-rows { display: flex; flex-direction: column; gap: 14px; }
+    .latency-row  { display: flex; align-items: center; justify-content: space-between; }
+    .latency-lbl  { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+    .lat-right    { display: flex; align-items: center; gap: 7px; }
+    .lat-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted); flex-shrink: 0;
+      transition: background .3s, box-shadow .3s;
+    }
+    .lat-val  { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; transition: color .4s; }
+    .lat-unit { font-size: 12px; color: var(--muted); }
+
+    /* Network info */
+    .net-rows { display: flex; flex-direction: column; gap: 7px; }
+    .net-row  { display: flex; align-items: baseline; gap: 8px; }
+    .net-key  {
+      font-size: 10px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .6px;
+      min-width: 46px; flex-shrink: 0;
+    }
+    .net-val {
+      font-size: 13px; font-family: ui-monospace, monospace;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    /* ── Recommendations ──────────────────────────── */
+    #card-recs {
+      grid-column: span 12;
+      border-color: rgba(99,102,241,.3);
+      background: linear-gradient(135deg, #1a1d27 0%, #1d2038 100%);
+    }
+    #card-recs .card-title { font-size: 12px; color: var(--accent); }
+
+    .recs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+
+    .rec-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      border-left: 4px solid var(--muted);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .rec-card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+    .rec-card.high   { border-left-color: var(--red);    background: linear-gradient(135deg, #1a1d27 0%, rgba(239,68,68,.05) 100%); }
+    .rec-card.medium { border-left-color: var(--yellow); background: linear-gradient(135deg, #1a1d27 0%, rgba(245,158,11,.05) 100%); }
+    .rec-card.low    { border-left-color: var(--green);  background: linear-gradient(135deg, #1a1d27 0%, rgba(34,197,94,.05) 100%); }
+
+    .rec-badge {
+      display: inline-block; font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .8px;
+      padding: 2px 6px; border-radius: 99px; margin-bottom: 7px;
+    }
+    .rec-badge.high   { background: rgba(239,68,68,.15);  color: var(--red);    }
+    .rec-badge.medium { background: rgba(245,158,11,.15); color: var(--yellow); }
+    .rec-badge.low    { background: rgba(34,197,94,.15);  color: var(--green);  }
+
+    .rec-title  { font-weight: 700; font-size: 14px; margin-bottom: 5px; }
+    .rec-detail { font-size: 12px; color: var(--muted); line-height: 1.55; }
+
+    #recs-countdown { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    /* ── Signal History Chart ─────────────────────── */
+    #card-chart { grid-column: span 12; }
+    #signal-chart-wrap { position: relative; height: 200px; }
+
+    /* ── Nearby Networks ──────────────────────────── */
+    #card-networks { grid-column: span 7; min-width: 0; overflow: hidden; }
+    #networks-body { overflow-x: auto; }
+
+    .networks-table {
+      width: 100%; table-layout: fixed; border-collapse: collapse;
+    }
+    .networks-table th, .networks-table td {
+      padding: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .networks-table th {
+      text-align: left; font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .6px;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .networks-table td {
+      border-bottom: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+    }
+    .networks-table th:nth-child(1) { width: 36%; }
+    .networks-table th:nth-child(2) { width: 26%; }
+    .networks-table th:nth-child(3) { width: 10%; }
+    .networks-table th:nth-child(4) { width: 16%; }
+    .networks-table th:nth-child(5) { width: 12%; text-align: right; }
+    .networks-table td:nth-child(5) { text-align: right; }
+    .networks-table tr:last-child td { border-bottom: none; }
+    .networks-table tr.current-network td { background: rgba(99,102,241,.07); }
+
+    .signal-pill {
+      display: inline-block; padding: 1px 8px; border-radius: 99px;
+      font-size: 12px; font-weight: 600; color: #000;
+    }
+
+    /* ── Side stack (Channel + Ping + VPN) ───────── */
+    .side-stack {
+      grid-column: span 5;
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+    }
+
+    /* ── Channel Chart ────────────────────────────── */
+    #card-channels { display: flex; flex-direction: column; flex: 1; }
+    #channel-chart-wrap { position: relative; flex: 1; min-height: 120px; }
+
+    /* ── Ping Tool ────────────────────────────────── */
+
+    .ping-input-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .ping-input {
+      flex: 1; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); font-size: 13px;
+      padding: 8px 12px; outline: none; transition: border-color .2s;
+      font-family: ui-monospace, monospace;
+    }
+    .ping-input:focus { border-color: var(--accent); }
+    .ping-input::placeholder { color: var(--muted); }
+
+    #ping-result { font-size: 13px; color: var(--muted); min-height: 40px; }
+    #ping-result .pr-host { font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    #ping-result .pr-stats { display: flex; gap: 16px; flex-wrap: wrap; }
+    #ping-result .pr-stat  { display: flex; flex-direction: column; gap: 1px; }
+    #ping-result .pr-stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
+    #ping-result .pr-stat-val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    /* ── VPN / Tailscale Card ─────────────────────── */
+    .vpn-peer {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px; border-radius: 7px;
+      background: var(--bg); font-size: 12px;
+      margin-bottom: 5px;
+    }
+    .vpn-peer:last-child { margin-bottom: 0; }
+    .vpn-peer-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .vpn-peer-name {
+      font-weight: 600; flex: 1; min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .vpn-peer-ip { font-family: monospace; font-size: 11px; color: var(--muted); flex-shrink: 0; }
+    .vpn-peer-traffic { font-size: 10px; color: var(--muted); flex-shrink: 0; }
+    .vpn-peer-exit-btn {
+      font-size: 10px; padding: 2px 6px; border-radius: 4px;
+      background: rgba(99,102,241,.15); color: var(--accent);
+      border: 1px solid rgba(99,102,241,.3); cursor: pointer; flex-shrink: 0;
+      transition: background .2s;
+    }
+    .vpn-peer-exit-btn:hover { background: rgba(99,102,241,.3); }
+    .vpn-peer-exit-active {
+      background: var(--accent) !important; color: white !important;
+      border-color: var(--accent) !important;
+    }
+
+    /* ── Smart Connect card ────────────────────────── */
+    #card-ai {
+      grid-column: span 12;
+      border-color: rgba(99,102,241,.25);
+      background: linear-gradient(135deg, #1a1d27 0%, #1c1f34 100%);
+    }
+
+    .toggle { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
+    .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute; inset: 0; cursor: pointer;
+      background: var(--border); border-radius: 99px; transition: background .25s;
+    }
+    .toggle-slider::before {
+      content: ''; position: absolute;
+      width: 18px; height: 18px; top: 3px; left: 3px;
+      background: white; border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .25s;
+    }
+    .toggle input:checked + .toggle-slider { background: var(--accent); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(20px); }
+
+    .ai-pulse {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent); flex-shrink: 0;
+      animation: ai-pulse 2s ease-in-out infinite;
+    }
+    @keyframes ai-pulse {
+      0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(99,102,241,.5); }
+      50%      { opacity:.7; box-shadow: 0 0 0 5px rgba(99,102,241,0); }
+    }
+
+    .ai-status-bar {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 14px; background: var(--bg); border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .ai-status-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: var(--muted); transition: background .3s, box-shadow .3s;
+    }
+    .ai-status-text { font-size: 13px; font-weight: 500; }
+
+    .ai-log { display: flex; flex-direction: column; gap: 2px; max-height: 152px; overflow-y: auto; }
+    .ai-entry {
+      display: flex; gap: 12px; align-items: baseline;
+      font-size: 12px; padding: 5px 10px; border-radius: 6px;
+      background: rgba(0,0,0,.2);
+    }
+    .ai-time {
+      color: var(--muted); white-space: nowrap; min-width: 68px;
+      font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; font-size: 11px;
+    }
+    .ai-entry.success .ai-msg { color: var(--green); }
+    .ai-entry.switch  .ai-msg { color: var(--blue);  }
+    .ai-entry.wait    .ai-msg { color: var(--yellow); }
+    .ai-entry.error   .ai-msg { color: var(--red);   }
+    .ai-entry.good    .ai-msg { color: var(--green); }
+    .ai-entry.info    .ai-msg { color: var(--muted); }
+
+    /* ── Band mode selector ───────────────────────── */
+    .band-mode-group {
+      display: flex; gap: 3px;
+      background: var(--bg); border-radius: 8px; padding: 3px;
+    }
+    .band-mode-btn {
+      background: transparent; border: none; color: var(--muted);
+      font-size: 12px; font-weight: 600; padding: 5px 12px;
+      border-radius: 6px; cursor: pointer; transition: all .2s; white-space: nowrap;
+    }
+    .band-mode-btn:hover { color: var(--text); background: var(--surface2); }
+    .band-mode-btn.active {
+      background: var(--accent); color: #fff;
+      box-shadow: 0 2px 8px rgba(99,102,241,.35);
+    }
+
+    /* ── Buttons ──────────────────────────────────── */
+    .btn {
+      background: var(--accent); color: #fff; border: none;
+      border-radius: 8px; padding: 7px 16px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: opacity .2s, background .2s, color .2s;
+      white-space: nowrap;
+    }
+    .btn:hover   { opacity: .85; }
+    .btn:disabled { opacity: .4; cursor: default; }
+    .btn-sm { padding: 5px 13px; font-size: 12px; }
+
+    .btn-ghost {
+      background: transparent; color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: var(--border); opacity: 1; }
+
+    .btn-wifi-on  { background: rgba(34,197,94,.15);  color: var(--green); border: 1px solid rgba(34,197,94,.3); }
+    .btn-wifi-off { background: rgba(239,68,68,.15);  color: var(--red);   border: 1px solid rgba(239,68,68,.3); }
+    .btn-wifi-on:hover, .btn-wifi-off:hover { opacity: .8; }
+
+    /* ── Connect Modal ────────────────────────────── */
+    #connect-modal {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      align-items: center; justify-content: center;
+    }
+    .modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.65); backdrop-filter: blur(4px); }
+    .modal-box {
+      position: relative; background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 26px; width: 360px; max-width: 90vw;
+    }
+    .modal-box h3 { font-size: 16px; margin-bottom: 6px; }
+    .modal-box h3 em { font-style: normal; color: var(--accent); }
+    .modal-hint { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
+    .modal-input {
+      width: 100%; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); font-size: 14px;
+      padding: 10px 14px; outline: none; transition: border-color .2s;
+    }
+    .modal-input:focus { border-color: var(--accent); }
+    .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+
+    /* ── Toast ────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 99px; padding: 10px 22px; font-size: 13px; font-weight: 600;
+      pointer-events: none; transition: transform .25s ease, opacity .25s;
+      opacity: 0; z-index: 200; white-space: nowrap;
+    }
+    #toast.show    { transform: translateX(-50%) translateY(0); opacity: 1; }
+    #toast.error   { border-color: var(--red);   color: var(--red);   }
+    #toast.success { border-color: var(--green); color: var(--green); }
+
+    /* ── Spinner / Loading ────────────────────────── */
+    .loading {
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px; color: var(--muted); padding: 28px;
+    }
+    .spinner {
+      width: 18px; height: 18px; border: 2px solid var(--border);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    .inline-spinner {
+      display: inline-block; width: 12px; height: 12px;
+      border: 2px solid var(--border); border-top-color: var(--accent);
+      border-radius: 50%; animation: spin .7s linear infinite;
+      vertical-align: middle; margin-right: 4px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Misc ─────────────────────────────────────── */
+    .tag {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px;
+      background: rgba(99,102,241,.15); color: var(--accent); font-weight: 600;
+    }
+    #scan-age { font-size: 12px; color: var(--muted); }
+
+    /* ── Responsive ───────────────────────────────── */
+    @media (max-width: 1100px) {
+      #card-signal   { grid-column: span 4; }
+      #card-stats    { grid-column: span 8; }
+      #card-speed    { grid-column: span 6; }
+      #card-latency  { grid-column: span 6; }
+      #card-network  { grid-column: span 12; }
+      #card-networks { grid-column: span 7; }
+      .side-stack    { grid-column: span 5; }
+    }
+    @media (max-width: 800px) {
+      #card-signal, #card-stats, #card-speed,
+      #card-latency, #card-network, #card-networks { grid-column: span 12; }
+      .side-stack { grid-column: span 12; flex-direction: row; flex-wrap: wrap; }
+      .side-stack > .card { flex: 1 1 280px; }
+      #card-channels { min-height: 220px; }
+      #channel-chart-wrap { min-height: 140px; }
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 540px) {
+      main { padding: 12px; gap: 10px; }
+      header { padding: 10px 14px; }
+      header h1 { font-size: 15px; }
+      .header-right { gap: 6px; }
+      #btn-router-admin { display: none; }
+      .side-stack { flex-direction: column; }
+      .side-stack > .card { flex: unset; }
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+      #signal-value { font-size: 44px; }
+      .speed-val { font-size: 24px; }
+      .lat-val { font-size: 22px; }
+      .band-mode-group { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>WiFi <span>Dashboard</span></h1>
+  <div class="header-right">
+    <button class="btn btn-sm btn-wifi-on" id="btn-wifi-toggle" onclick="toggleWifi()">WiFi: On</button>
+    <button class="btn btn-sm btn-ghost"   id="btn-router-admin" onclick="openRouterAdmin()" disabled>Router Admin</button>
+    <div id="status-badge">
+      <div id="status-dot"></div>
+      <span id="status-text">Loading…</span>
+    </div>
+  </div>
+</header>
+
+<!-- Connect Modal -->
+<div id="connect-modal">
+  <div class="modal-backdrop" onclick="closeModal()"></div>
+  <div class="modal-box">
+    <h3>Connect to <em id="modal-ssid-name"></em></h3>
+    <div class="modal-hint">Enter the network password to connect.</div>
+    <input class="modal-input" type="password" id="modal-password"
+           placeholder="Password" onkeydown="if(event.key==='Enter')confirmConnect()" />
+    <div class="modal-actions">
+      <button class="btn" onclick="confirmConnect()">Connect</button>
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<main>
+
+  <!-- ── Row 1: Signal + Connection Details ─────── -->
+  <div class="card" id="card-signal">
+    <div class="card-title">Signal Strength</div>
+    <div class="signal-main">
+      <div id="signal-value">—</div>
+      <div>
+        <div class="signal-unit">dBm</div>
+        <div class="signal-label" id="signal-label" style="background:var(--border);color:var(--muted)">—</div>
+      </div>
+    </div>
+    <div class="bars" id="signal-bars">
+      <div class="bar" style="height:7px"  data-threshold="-90"></div>
+      <div class="bar" style="height:11px" data-threshold="-80"></div>
+      <div class="bar" style="height:17px" data-threshold="-70"></div>
+      <div class="bar" style="height:23px" data-threshold="-60"></div>
+      <div class="bar" style="height:28px" data-threshold="-50"></div>
+    </div>
+  </div>
+
+  <div class="card" id="card-stats">
+    <div class="card-title">Connection Details</div>
+    <div class="stat-grid">
+      <div class="stat-item" id="si-ssid">
+        <div class="stat-label">SSID</div>
+        <div class="stat-value" id="stat-ssid">—</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Band</div>
+        <div class="stat-value" id="stat-band">—</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Channel</div>
+        <div class="stat-value" id="stat-channel">—</div>
+      </div>
+      <div class="stat-item" title="WiFi link rate between your device and the router">
+        <div class="stat-label">WiFi Link ⓘ</div>
+        <div class="stat-value" id="stat-txrate">—</div>
+      </div>
+      <div class="stat-item" id="si-noise">
+        <div class="stat-label">Noise Floor</div>
+        <div class="stat-value" id="stat-noise">—</div>
+      </div>
+      <div class="stat-item" id="si-snr">
+        <div class="stat-label">SNR</div>
+        <div class="stat-value" id="stat-snr">—</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Security</div>
+        <div class="stat-value" id="stat-auth">—</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">PHY Mode</div>
+        <div class="stat-value" id="stat-phy">—</div>
+      </div>
+      <div class="stat-item" title="Modulation and Coding Scheme index — higher = faster modulation">
+        <div class="stat-label">MCS Index ⓘ</div>
+        <div class="stat-value" id="stat-mcs">—</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">BSSID</div>
+        <div class="stat-value" id="stat-bssid" style="font-size:13px">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Row 2: Speed / Latency / Network ──────── -->
+  <div class="card" id="card-speed">
+    <div class="card-title">Internet Speed</div>
+    <div class="speed-rows">
+      <div class="speed-row">
+        <span class="speed-dir">↓</span>
+        <span class="speed-val" id="stat-dl">—</span>
+        <span class="speed-unit">Mbps</span>
+      </div>
+      <div class="speed-row">
+        <span class="speed-dir">↑</span>
+        <span class="speed-val" id="stat-ul">—</span>
+        <span class="speed-unit">Mbps</span>
+      </div>
+    </div>
+    <div class="speed-sub" id="stat-speed-sub"></div>
+  </div>
+
+  <div class="card" id="card-latency">
+    <div class="card-title">Latency</div>
+    <div class="latency-rows">
+      <div class="latency-row">
+        <span class="latency-lbl">Router</span>
+        <div class="lat-right">
+          <div class="lat-dot" id="lat-gw-dot"></div>
+          <span class="lat-val" id="lat-gw">—</span>
+          <span class="lat-unit">ms</span>
+        </div>
+      </div>
+      <div class="latency-row">
+        <span class="latency-lbl">Internet</span>
+        <div class="lat-right">
+          <div class="lat-dot" id="lat-inet-dot"></div>
+          <span class="lat-val" id="lat-inet">—</span>
+          <span class="lat-unit">ms</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="card-network">
+    <div class="card-title">Network</div>
+    <div class="net-rows">
+      <div class="net-row">
+        <span class="net-key">IP</span>
+        <span class="net-val" id="net-ip">—</span>
+      </div>
+      <div class="net-row">
+        <span class="net-key">Gateway</span>
+        <span class="net-val" id="net-gw">—</span>
+      </div>
+      <div class="net-row">
+        <span class="net-key">Subnet</span>
+        <span class="net-val" id="net-subnet">—</span>
+      </div>
+      <div class="net-row">
+        <span class="net-key">DNS</span>
+        <span class="net-val" id="net-dns">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Recommendations ───────────────────────── -->
+  <div class="card" id="card-recs">
+    <div class="section-header">
+      <div class="card-title">💡 Recommendations</div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <span id="recs-countdown"></span>
+        <button class="btn btn-sm" onclick="loadRecommendations()">Refresh</button>
+      </div>
+    </div>
+    <div id="recs-body">
+      <div class="loading"><div class="spinner"></div> Analyzing…</div>
+    </div>
+  </div>
+
+  <!-- ── Signal + Latency History ──────────────── -->
+  <div class="card" id="card-chart">
+    <div class="section-header">
+      <div class="card-title">Signal &amp; Latency History (last 60s)</div>
+      <span class="tag" id="live-tag">● LIVE</span>
+    </div>
+    <div id="signal-chart-wrap">
+      <canvas id="signal-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- ── Nearby Networks ───────────────────────── -->
+  <div class="card" id="card-networks">
+    <div class="section-header">
+      <div class="card-title">Nearby Networks</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span id="scan-age"></span>
+        <button class="btn btn-sm" id="btn-scan" onclick="triggerScan()">Rescan</button>
+      </div>
+    </div>
+    <div id="networks-body">
+      <div class="loading"><div class="spinner"></div> Scanning…</div>
+    </div>
+  </div>
+
+  <!-- ── Side stack: Channel + Ping + VPN ─────── -->
+  <div class="side-stack">
+
+    <!-- ── Channel Congestion ────────────────────── -->
+    <div class="card" id="card-channels">
+      <div class="card-title">Channel Congestion</div>
+      <div id="channel-chart-wrap">
+        <canvas id="channel-chart"></canvas>
+      </div>
+    </div>
+
+    <!-- ── Ping Tool ─────────────────────────────── -->
+    <div class="card" id="card-ping">
+      <div class="card-title">Ping Tool</div>
+      <div class="ping-input-row">
+        <input class="ping-input" id="ping-host" placeholder="Host or IP (e.g. 8.8.8.8)"
+               onkeydown="if(event.key==='Enter')doPing()" />
+        <button class="btn btn-sm" id="btn-ping" onclick="doPing()">Ping</button>
+      </div>
+      <div id="ping-result"></div>
+    </div>
+
+    <!-- ── VPN / Tailscale ───────────────────────── -->
+    <div class="card" id="card-vpn">
+      <div class="section-header">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div id="vpn-dot" style="width:8px;height:8px;border-radius:50%;background:var(--muted);transition:background .3s,box-shadow .3s;flex-shrink:0"></div>
+          <div class="card-title" style="margin:0">Tailscale VPN</div>
+        </div>
+        <button class="btn btn-sm" id="btn-vpn-toggle" onclick="toggleVpn()" disabled>—</button>
+      </div>
+
+      <!-- main content (shown when Tailscale available) -->
+      <div id="vpn-main" style="display:none">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px">
+          <div>
+            <div id="vpn-status-text" style="font-size:12px;color:var(--muted)">—</div>
+            <div id="vpn-ip" style="font-size:14px;font-weight:700;font-family:monospace;margin-top:2px;letter-spacing:.5px"></div>
+          </div>
+          <div id="vpn-tailnet" style="font-size:11px;color:var(--muted);text-align:right;max-width:130px;word-break:break-all;line-height:1.4"></div>
+        </div>
+
+        <!-- appearing from -->
+        <div id="vpn-location-row" style="display:none;background:var(--bg);border-radius:7px;padding:7px 10px;margin-bottom:8px;font-size:12px">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:3px">Appearing as</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span id="vpn-loc-flag" style="font-size:18px;line-height:1"></span>
+            <span id="vpn-loc-place" style="font-weight:600"></span>
+            <span id="vpn-loc-ip" style="font-family:monospace;font-size:11px;color:var(--muted)"></span>
+          </div>
+          <div id="vpn-loc-isp" style="font-size:11px;color:var(--muted);margin-top:2px"></div>
+        </div>
+
+        <!-- health warnings -->
+        <div id="vpn-health" style="display:none;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:6px;padding:6px 8px;font-size:11px;color:#f59e0b;margin-bottom:8px;line-height:1.4"></div>
+
+        <!-- exit node selector -->
+        <div id="vpn-exit-wrap" style="margin-bottom:8px">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px">Route Traffic Through</div>
+          <div id="vpn-exit-none" style="display:none;font-size:11px;color:var(--muted);line-height:1.5;padding:6px 8px;background:var(--bg);border-radius:7px">
+            No exit nodes available. To spoof your location:<br>
+            <span style="color:var(--text)">① Pixel:</span> Tailscale app → <em>Run as exit node</em><br>
+            <span style="color:var(--text)">② Mullvad:</span> Add at <a href="https://login.tailscale.com" target="_blank" style="color:var(--accent)">login.tailscale.com</a> → VPN integrations
+          </div>
+          <div id="vpn-exit-nodes" style="display:none">
+            <div style="display:flex;gap:6px;margin-bottom:6px">
+              <input id="vpn-exit-search" class="ping-input" placeholder="Search country or city…"
+                oninput="filterExitNodes()" style="flex:1;font-size:12px;padding:5px 10px;height:auto" />
+              <button class="btn btn-sm btn-ghost" onclick="setExitNode('')" title="Clear exit node — use direct connection" style="white-space:nowrap;font-size:11px">Clear</button>
+            </div>
+            <div id="vpn-exit-list" style="max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+          </div>
+        </div>
+
+        <!-- peers -->
+        <div id="vpn-peers-wrap" style="display:none">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px;margin-top:4px">Devices on Network</div>
+          <div id="vpn-peers-list"></div>
+        </div>
+      </div>
+
+      <!-- not available -->
+      <div id="vpn-unavailable" style="display:none;font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5">
+        No VPN detected. Install Tailscale or configure a VPN in System Settings → VPN.
+      </div>
+    </div>
+
+  </div><!-- end .side-stack -->
+
+  <!-- ── Smart Connect AI ─────────────────────── -->
+  <div class="card" id="card-ai">
+    <div class="section-header">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="ai-pulse" id="ai-pulse" style="display:none"></div>
+        <div class="card-title" style="margin:0">Smart Connect AI</div>
+      </div>
+      <div class="band-mode-group" id="band-mode-group">
+        <button class="band-mode-btn" data-mode="2.4" onclick="setBandMode('2.4')">2.4 GHz</button>
+        <button class="band-mode-btn" data-mode="5"   onclick="setBandMode('5')">5 GHz</button>
+        <button class="band-mode-btn active" data-mode="ai" onclick="setBandMode('ai')">
+          <span style="font-size:11px;margin-right:3px">✦</span>AI
+        </button>
+      </div>
+    </div>
+    <div class="ai-status-bar" id="ai-status-bar">
+      <div class="ai-status-dot" id="ai-status-dot"></div>
+      <span class="ai-status-text" id="ai-status-text">Enable Smart Connect to automatically switch between 2.4 GHz and 5 GHz for the best possible signal.</span>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5">
+      ⓘ Smart Connect can only switch to networks already saved in your macOS Keychain. If a switch fails, connect to that band manually once to save its credentials.
+    </div>
+    <div class="ai-log" id="ai-log"></div>
+  </div>
+
+
+</main>
+
+<script>
+// ── Utility: color helpers ────────────────────────────────────────────────────
+
+function latColor(ms) {
+  if (ms === null || ms === undefined) return 'var(--muted)';
+  if (ms < 10)  return 'var(--green)';
+  if (ms < 30)  return 'var(--lime)';
+  if (ms < 60)  return 'var(--yellow)';
+  if (ms < 100) return 'var(--orange)';
+  return 'var(--red)';
+}
+
+function speedColor(mbps) {
+  if (mbps === null || mbps === undefined) return 'var(--muted)';
+  if (mbps >= 100) return 'var(--green)';
+  if (mbps >= 25)  return 'var(--lime)';
+  if (mbps >= 5)   return 'var(--yellow)';
+  return 'var(--orange)';
+}
+
+// ── Chart setup ───────────────────────────────────────────────────────────────
+
+const MAX_POINTS = 60;
+
+const signalCtx   = document.getElementById('signal-chart').getContext('2d');
+const signalChart = new Chart(signalCtx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      {
+        label: 'RSSI (dBm)',
+        data: [],
+        borderColor: '#6366f1',
+        backgroundColor: 'rgba(99,102,241,.10)',
+        fill: true, tension: 0.4, pointRadius: 2, borderWidth: 2,
+        yAxisID: 'y',
+      },
+      {
+        label: 'Noise (dBm)',
+        data: [],
+        borderColor: '#ef4444',
+        backgroundColor: 'transparent',
+        fill: false, tension: 0.4, pointRadius: 0, borderWidth: 1.5,
+        borderDash: [4, 4],
+        yAxisID: 'y',
+      },
+      {
+        label: 'SNR (dB)',
+        data: [],
+        borderColor: '#38bdf8',
+        backgroundColor: 'rgba(56,189,248,.08)',
+        fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2,
+        yAxisID: 'y2',
+      },
+      {
+        label: 'Latency (ms)',
+        data: [],
+        borderColor: '#f97316',
+        backgroundColor: 'transparent',
+        fill: false, tension: 0, pointRadius: 0, borderWidth: 1.5,
+        borderDash: [3, 3],
+        yAxisID: 'y3',
+      },
+    ],
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    plugins: {
+      legend: { labels: { color: '#94a3b8', font: { size: 12 } } },
+      tooltip: { mode: 'index', intersect: false },
+    },
+    scales: {
+      x: {
+        ticks: { color: '#64748b', maxTicksLimit: 6 },
+        grid:  { color: '#1e2130' },
+      },
+      y: {
+        position: 'left',
+        min: -100, max: -20,
+        ticks: { color: '#64748b', callback: v => v + ' dBm' },
+        grid:  { color: '#1e2130' },
+      },
+      y2: {
+        position: 'right',
+        min: 0, max: 60,
+        ticks: { color: '#38bdf8', callback: v => v + ' dB' },
+        grid:  { drawOnChartArea: false },
+      },
+      y3: {
+        display: false,   // hidden axis — just controls latency line scale
+        min: 0, max: 300,
+        grid: { drawOnChartArea: false },
+      },
+    },
+  },
+});
+
+let channelChart = null;
+
+function renderChannelChart(channelCounts) {
+  const labels = Object.keys(channelCounts).sort((a, b) => +a - +b);
+  const values = labels.map(k => channelCounts[k]);
+  const colors = labels.map(l => +l > 14 ? '#38bdf8' : '#6366f1');
+  const ctx = document.getElementById('channel-chart').getContext('2d');
+  if (channelChart) channelChart.destroy();
+  channelChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ label: 'Networks', data: values, backgroundColor: colors, borderRadius: 4 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => 'Channel ' + items[0].label,
+            label:  item => item.raw + ' network(s)',
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#64748b' }, grid: { color: '#1e2130' },
+          title: { display: true, text: 'Channel  (purple = 2.4 GHz · blue = 5 GHz)', color: '#64748b', font: { size: 11 } },
+        },
+        y: {
+          ticks: { color: '#64748b', stepSize: 1 }, grid: { color: '#1e2130' }, beginAtZero: true,
+        },
+      },
+    },
+  });
+}
+
+// ── Signal UI ─────────────────────────────────────────────────────────────────
+
+function updateSignalUI(rssi, quality) {
+  const el    = document.getElementById('signal-value');
+  const label = document.getElementById('signal-label');
+
+  el.textContent    = rssi;
+  el.style.color    = quality.color;
+  label.textContent = quality.label;
+  label.style.background = quality.color + '22';
+  label.style.color      = quality.color;
+
+  document.querySelectorAll('#signal-bars .bar').forEach(bar => {
+    bar.style.background = rssi >= +bar.dataset.threshold ? quality.color : 'var(--border)';
+  });
+}
+
+// ── Speed card ────────────────────────────────────────────────────────────────
+
+function updateSpeedCard(speed) {
+  if (!speed) return;
+  const dlEl  = document.getElementById('stat-dl');
+  const ulEl  = document.getElementById('stat-ul');
+  const subEl = document.getElementById('stat-speed-sub');
+
+  const firstTest = speed.mbps === null && speed.upload_mbps === null;
+
+  if (firstTest && speed.testing) {
+    dlEl.innerHTML = '<span class="inline-spinner"></span>';
+    ulEl.innerHTML = '<span class="inline-spinner"></span>';
+    subEl.textContent = 'Running first test…';
+    return;
+  }
+
+  if (speed.mbps !== null && speed.mbps !== undefined) {
+    dlEl.textContent  = speed.mbps;
+    dlEl.style.color  = speedColor(speed.mbps);
+  } else {
+    dlEl.textContent = '—';
+    dlEl.style.color = 'var(--muted)';
+  }
+
+  if (speed.upload_mbps !== null && speed.upload_mbps !== undefined) {
+    ulEl.textContent = speed.upload_mbps;
+    ulEl.style.color = speedColor(speed.upload_mbps);
+  } else {
+    ulEl.textContent = '—';
+    ulEl.style.color = 'var(--muted)';
+  }
+
+  if (speed.testing) {
+    subEl.textContent = 'Retesting…';
+  } else if (speed.age !== null) {
+    const ago = speed.age < 60 ? `${speed.age}s ago` : `${Math.round(speed.age / 60)}m ago`;
+    subEl.textContent = `Updated ${ago}`;
+  }
+}
+
+// ── Latency card ──────────────────────────────────────────────────────────────
+
+function updateLatencyCard(latency) {
+  if (!latency) return;
+
+  function setLat(valId, dotId, ms) {
+    const v = document.getElementById(valId);
+    const d = document.getElementById(dotId);
+    const c = latColor(ms);
+    v.textContent       = ms !== null ? ms : '—';
+    v.style.color       = c;
+    d.style.background  = c;
+    d.style.boxShadow   = (ms !== null && ms < 30) ? `0 0 6px ${c}` : 'none';
+  }
+
+  setLat('lat-gw',   'lat-gw-dot',   latency.gateway_ms);
+  setLat('lat-inet', 'lat-inet-dot', latency.internet_ms);
+}
+
+// ── Network info ──────────────────────────────────────────────────────────────
+
+async function loadNetworkInfo() {
+  try {
+    const res = await fetch('/api/network');
+    const d   = await res.json();
+    document.getElementById('net-ip').textContent     = d.local_ip || '—';
+    document.getElementById('net-gw').textContent     = d.gateway  || '—';
+    document.getElementById('net-subnet').textContent = d.subnet   || '—';
+    document.getElementById('net-dns').textContent    = (d.dns || []).join(', ') || '—';
+  } catch { /* non-critical */ }
+}
+
+// ── SSE — real-time stream ────────────────────────────────────────────────────
+
+function startStream() {
+  const source = new EventSource('/api/stream');
+
+  source.onmessage = e => {
+    const d   = JSON.parse(e.data);
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    updateSpeedCard(d.speed);
+    updateLatencyCard(d.latency);
+
+    // Update status dot / header text
+    const dot  = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    if (d.connected) {
+      dot.className   = 'connected';
+      text.textContent = document.getElementById('stat-ssid').textContent || 'Connected';
+    } else {
+      dot.className   = 'disconnected';
+      text.textContent = 'Not connected';
+    }
+
+    // Chart
+    signalChart.data.labels.push(now);
+    signalChart.data.datasets[0].data.push(d.rssi  != null ? d.rssi  : null);
+    signalChart.data.datasets[1].data.push(d.noise != null ? d.noise : null);
+    signalChart.data.datasets[2].data.push(d.snr   != null ? d.snr   : null);
+    signalChart.data.datasets[3].data.push(d.latency ? d.latency.internet_ms : null);
+
+    if (signalChart.data.labels.length > MAX_POINTS) {
+      signalChart.data.labels.shift();
+      signalChart.data.datasets.forEach(ds => ds.data.shift());
+    }
+    signalChart.update('none');
+  };
+
+  source.onerror = () => {
+    const tag = document.getElementById('live-tag');
+    tag.textContent        = '⚠ Stream error';
+    tag.style.background   = 'rgba(239,68,68,.15)';
+    tag.style.color        = 'var(--red)';
+  };
+}
+
+// ── Current stats poll ────────────────────────────────────────────────────────
+
+async function loadCurrent() {
+  try {
+    const res = await fetch('/api/current');
+    const d   = await res.json();
+
+    if (!d.connected) {
+      document.getElementById('signal-value').textContent = '—';
+      return;
+    }
+
+    updateSignalUI(d.rssi, d.quality);
+
+    document.getElementById('stat-ssid').textContent    = d.ssid;
+    document.getElementById('stat-band').textContent    = d.band;
+    document.getElementById('stat-channel').textContent = d.channel;
+    document.getElementById('stat-txrate').textContent  = d.tx_rate ? d.tx_rate + ' Mbps' : '—';
+    document.getElementById('stat-noise').textContent   = d.noise != null ? d.noise + ' dBm' : '—';
+    document.getElementById('stat-snr').textContent     = d.snr   != null ? d.snr   + ' dB'  : '—';
+    document.getElementById('stat-auth').textContent    = d.auth     || '—';
+    document.getElementById('stat-phy').textContent     = d.phy_mode || '—';
+    document.getElementById('stat-mcs').textContent     = (d.mcs != null && d.mcs !== '?' && d.mcs !== '0') ? d.mcs : '—';
+    document.getElementById('stat-bssid').textContent   = d.bssid    || '—';
+
+    // Quality-tinted left borders on stat items
+    const snrColor = !d.snr ? 'var(--muted)' : d.snr > 25 ? 'var(--green)' : d.snr > 15 ? 'var(--yellow)' : 'var(--orange)';
+    document.getElementById('si-snr').style.borderLeftColor   = snrColor;
+    document.getElementById('si-noise').style.borderLeftColor = 'var(--muted)';
+    document.getElementById('si-ssid').style.borderLeftColor  = d.quality.color;
+
+  } catch (err) {
+    console.error('Failed to load current stats', err);
+  }
+}
+
+// ── Scan ──────────────────────────────────────────────────────────────────────
+
+let scanTs    = null;
+let _networks = [];
+
+async function triggerScan(silent = false) {
+  const btn = document.getElementById('btn-scan');
+  if (!silent) {
+    btn.disabled = true;
+    btn.textContent = 'Scanning…';
+    document.getElementById('networks-body').innerHTML =
+      '<div class="loading"><div class="spinner"></div> Scanning nearby networks…</div>';
+  } else {
+    btn.disabled = true;
+  }
+  try {
+    const res = await fetch('/api/scan');
+    const d   = await res.json();
+    scanTs = Date.now();
+    renderNetworks(d.networks);
+    renderChannelChart(d.congestion.channel_counts);
+  } catch (err) {
+    if (!silent) {
+      document.getElementById('networks-body').innerHTML =
+        '<div class="loading">Scan failed — is WiFi on?</div>';
+    }
+  } finally {
+    btn.disabled    = false;
+    btn.textContent = 'Rescan';
+    updateScanAge();
+  }
+}
+
+function updateScanAge() {
+  const el = document.getElementById('scan-age');
+  if (!scanTs) { el.textContent = ''; return; }
+  const s = Math.round((Date.now() - scanTs) / 1000);
+  el.textContent = `${s}s ago`;
+}
+
+setInterval(updateScanAge, 1000);
+
+function renderNetworks(networks) {
+  _networks = networks;
+  const currentSSID = document.getElementById('stat-ssid').textContent;
+  if (!networks.length) {
+    document.getElementById('networks-body').innerHTML = '<div class="loading">No networks found.</div>';
+    return;
+  }
+  const rows = networks.map((n, i) => {
+    const isCurrent = n.ssid === currentSSID;
+    const btn = isCurrent
+      ? `<span class="tag" style="font-size:10px">Connected</span>`
+      : `<button class="btn btn-sm btn-ghost" onclick="connectTo(${i})">Connect</button>`;
+    return `
+      <tr class="${isCurrent ? 'current-network' : ''}">
+        <td title="${n.ssid} · ${n.security || ''}">${n.ssid}</td>
+        <td><span class="signal-pill" style="background:${n.quality.color}22;color:${n.quality.color}">${n.rssi} dBm</span></td>
+        <td>${n.channel}</td>
+        <td>${n.band}</td>
+        <td>${btn}</td>
+      </tr>`;
+  }).join('');
+  document.getElementById('networks-body').innerHTML = `
+    <table class="networks-table">
+      <thead><tr><th>SSID</th><th>Signal</th><th>Ch.</th><th>Band</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// ── Ping Tool ─────────────────────────────────────────────────────────────────
+
+async function doPing() {
+  const host = document.getElementById('ping-host').value.trim();
+  if (!host) return;
+  const result = document.getElementById('ping-result');
+  const btn    = document.getElementById('btn-ping');
+  btn.disabled    = true;
+  btn.textContent = 'Pinging…';
+  result.innerHTML = '<span style="color:var(--muted)">Sending 4 packets…</span>';
+
+  try {
+    const res = await fetch('/api/ping', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ host, count: 4 }),
+    });
+    const d = await res.json();
+
+    if (d.error === 'timeout' || (d.received !== undefined && d.received === 0)) {
+      result.innerHTML = `<div class="pr-host">${d.host || host}</div>
+        <span style="color:var(--red)">No response — host unreachable or timed out</span>`;
+    } else if (d.error) {
+      result.innerHTML = `<span style="color:var(--red)">${d.error}</span>`;
+    } else {
+      const avgColor  = latColor(d.avg_ms);
+      const lossColor = d.loss_pct > 0 ? 'var(--orange)' : 'var(--green)';
+      result.innerHTML = `
+        <div class="pr-host">${d.host}</div>
+        <div class="pr-stats">
+          <div class="pr-stat">
+            <span class="pr-stat-label" style="color:var(--muted)">Avg</span>
+            <span class="pr-stat-val" style="color:${avgColor}">${d.avg_ms !== null ? d.avg_ms.toFixed(1) + 'ms' : '—'}</span>
+          </div>
+          <div class="pr-stat">
+            <span class="pr-stat-label" style="color:var(--muted)">Min</span>
+            <span class="pr-stat-val" style="color:var(--muted)">${d.min_ms !== null ? d.min_ms.toFixed(1) + 'ms' : '—'}</span>
+          </div>
+          <div class="pr-stat">
+            <span class="pr-stat-label" style="color:var(--muted)">Max</span>
+            <span class="pr-stat-val" style="color:var(--muted)">${d.max_ms !== null ? d.max_ms.toFixed(1) + 'ms' : '—'}</span>
+          </div>
+          <div class="pr-stat">
+            <span class="pr-stat-label" style="color:var(--muted)">Loss</span>
+            <span class="pr-stat-val" style="color:${lossColor}">${d.loss_pct}%</span>
+          </div>
+        </div>`;
+    }
+  } catch {
+    result.innerHTML = '<span style="color:var(--red)">Request failed</span>';
+  } finally {
+    btn.disabled    = false;
+    btn.textContent = 'Ping';
+  }
+}
+
+// ── WiFi toggle ───────────────────────────────────────────────────────────────
+
+async function initWifiStatus() {
+  try {
+    const res = await fetch('/api/wifi/status');
+    const d   = await res.json();
+    _setWifiToggleBtn(d.powered);
+  } catch { /* ignore */ }
+}
+
+function _setWifiToggleBtn(powered) {
+  const btn = document.getElementById('btn-wifi-toggle');
+  btn.className   = `btn btn-sm ${powered ? 'btn-wifi-on' : 'btn-wifi-off'}`;
+  btn.textContent = powered ? 'WiFi: On' : 'WiFi: Off';
+}
+
+async function toggleWifi() {
+  const btn = document.getElementById('btn-wifi-toggle');
+  btn.disabled = true;
+  try {
+    const statusRes      = await fetch('/api/wifi/status');
+    const { powered }    = await statusRes.json();
+    const newState       = powered ? 'off' : 'on';
+    btn.textContent      = newState === 'on' ? 'Turning on…' : 'Turning off…';
+    await fetch('/api/wifi/power', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body:   JSON.stringify({ state: newState }),
+    });
+    setTimeout(async () => { await initWifiStatus(); btn.disabled = false; }, 1500);
+  } catch {
+    showToast('Could not change WiFi state', 'error');
+    btn.disabled = false;
+  }
+}
+
+let gatewayUrl = null;
+
+async function initGateway() {
+  try {
+    const res = await fetch('/api/gateway');
+    const d   = await res.json();
+    if (d.url) {
+      gatewayUrl = d.url;
+      const btn  = document.getElementById('btn-router-admin');
+      btn.disabled = false;
+      btn.title    = `Open ${d.gateway} in a new tab`;
+    }
+  } catch { /* ignore */ }
+}
+
+function openRouterAdmin() {
+  if (gatewayUrl) window.open(gatewayUrl, '_blank');
+}
+
+// ── Connect to network ────────────────────────────────────────────────────────
+
+let _pendingIdx = null;
+
+function connectTo(idx) {
+  const n = _networks[idx];
+  if (!n) return;
+  if (!n.security || n.security === 'None' || n.security === '?') {
+    _doConnect(n.ssid, '');
+  } else {
+    _pendingIdx = idx;
+    document.getElementById('modal-ssid-name').textContent = n.ssid;
+    document.getElementById('modal-password').value        = '';
+    document.getElementById('connect-modal').style.display = 'flex';
+    setTimeout(() => document.getElementById('modal-password').focus(), 50);
+  }
+}
+
+function closeModal() {
+  document.getElementById('connect-modal').style.display = 'none';
+  _pendingIdx = null;
+}
+
+async function confirmConnect() {
+  if (_pendingIdx === null) return;
+  const n        = _networks[_pendingIdx];
+  const password = document.getElementById('modal-password').value;
+  closeModal();
+  await _doConnect(n.ssid, password);
+}
+
+async function _doConnect(ssid, password) {
+  showToast(`Connecting to ${ssid}…`);
+  try {
+    const res = await fetch('/api/connect', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ ssid, password }),
+    });
+    const d = await res.json();
+    if (d.ok) {
+      showToast(`Connected to ${ssid}`, 'success');
+      setTimeout(() => { loadCurrent(); triggerScan(); loadNetworkInfo(); }, 2000);
+    } else {
+      showToast(d.error || 'Connection failed', 'error');
+    }
+  } catch {
+    showToast('Connection request failed', 'error');
+  }
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+
+let _toastTimer = null;
+
+function showToast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = 'show' + (type ? ' ' + type : '');
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { el.className = ''; }, 3500);
+}
+
+// ── Recommendations ───────────────────────────────────────────────────────────
+
+async function loadRecommendations(animate = false) {
+  const body       = document.getElementById('recs-body');
+  const hasContent = !!body.querySelector('.recs-grid');
+  if (!hasContent) {
+    body.innerHTML = '<div class="loading"><div class="spinner"></div> Analyzing…</div>';
+  }
+  try {
+    const res = await fetch('/api/recommendations');
+    const d   = await res.json();
+    renderRecommendations(d.recommendations, animate && hasContent);
+  } catch {
+    if (!hasContent) body.innerHTML = '<div class="loading">Failed to load recommendations.</div>';
+  }
+}
+
+function renderRecommendations(recs, crossfade = false) {
+  const body  = document.getElementById('recs-body');
+  const label = { high: 'High Priority', medium: 'Medium', low: 'Low' };
+  const html  = !recs.length
+    ? '<div class="loading">No recommendations available.</div>'
+    : `<div class="recs-grid">${recs.map(r => `
+        <div class="rec-card ${r.priority}">
+          <div class="rec-badge ${r.priority}">${label[r.priority] || r.priority}</div>
+          <div class="rec-title">${r.icon} ${r.title}</div>
+          <div class="rec-detail">${r.detail}</div>
+        </div>`).join('')}</div>`;
+
+  if (!crossfade) { body.innerHTML = html; return; }
+
+  const existing = body.firstElementChild;
+  if (existing) {
+    existing.style.transition = 'opacity 0.2s';
+    existing.style.opacity    = '0';
+    setTimeout(() => {
+      body.innerHTML = html;
+      const next = body.firstElementChild;
+      if (next) {
+        next.style.opacity    = '0';
+        next.style.transition = 'opacity 0.2s';
+        requestAnimationFrame(() => requestAnimationFrame(() => { next.style.opacity = '1'; }));
+      }
+    }, 200);
+  } else {
+    body.innerHTML = html;
+  }
+}
+
+// ── Recommendations countdown ─────────────────────────────────────────────────
+
+const REC_INTERVAL  = 15;
+let recsSecondsLeft = REC_INTERVAL;
+
+function tickRecsCountdown() {
+  recsSecondsLeft--;
+  const el = document.getElementById('recs-countdown');
+  if (recsSecondsLeft <= 0) {
+    recsSecondsLeft  = REC_INTERVAL;
+    el.textContent   = 'Refreshing…';
+    loadRecommendations(true);
+  } else {
+    el.textContent = `Refreshes in ${recsSecondsLeft}s`;
+  }
+}
+
+// ── Tailscale VPN ─────────────────────────────────────────────────────────────
+
+let _vpnConnected = false;
+
+function _osIcon(os) {
+  const m = { macos: '🍎', darwin: '🍎', android: '🤖', ios: '📱', iphone: '📱',
+              windows: '🪟', linux: '🐧', freebsd: '😈' };
+  return m[(os || '').toLowerCase()] || '💻';
+}
+
+function _bytesHuman(b) {
+  if (!b) return '0 B';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB';
+  return (b / 1073741824).toFixed(2) + ' GB';
+}
+
+async function loadVpnStatus() {
+  try {
+    const res = await fetch('/api/tailscale/status');
+    const d   = await res.json();
+
+    const dot         = document.getElementById('vpn-dot');
+    const btn         = document.getElementById('btn-vpn-toggle');
+    const main        = document.getElementById('vpn-main');
+    const unavailable = document.getElementById('vpn-unavailable');
+    const statusText  = document.getElementById('vpn-status-text');
+    const ipEl        = document.getElementById('vpn-ip');
+    const tailnetEl   = document.getElementById('vpn-tailnet');
+    const healthEl    = document.getElementById('vpn-health');
+    const peersWrap   = document.getElementById('vpn-peers-wrap');
+    const peersList   = document.getElementById('vpn-peers-list');
+
+    if (!d.available) {
+      unavailable.style.display = 'block';
+      main.style.display        = 'none';
+      btn.style.display         = 'none';
+      dot.style.background      = 'var(--muted)';
+      dot.style.boxShadow       = 'none';
+      return;
+    }
+
+    unavailable.style.display = 'none';
+    main.style.display        = 'block';
+    btn.style.display         = '';
+    _vpnConnected             = d.connected;
+
+    if (d.connected) {
+      dot.style.background   = 'var(--green)';
+      dot.style.boxShadow    = '0 0 8px var(--green)';
+      statusText.textContent = 'Connected';
+      statusText.style.color = 'var(--green)';
+      btn.textContent        = 'Disconnect';
+      btn.className          = 'btn btn-sm btn-wifi-off';
+    } else {
+      dot.style.background   = 'var(--muted)';
+      dot.style.boxShadow    = 'none';
+      statusText.textContent = 'Disconnected';
+      statusText.style.color = 'var(--muted)';
+      btn.textContent        = 'Connect';
+      btn.className          = 'btn btn-sm btn-wifi-on';
+    }
+    btn.disabled = false;
+
+    ipEl.textContent      = d.ip || '';
+    tailnetEl.textContent = d.tailnet ? d.tailnet.replace('@gmail.com', '') : '';
+    tailnetEl.title       = d.tailnet || '';
+
+    loadVpnLocation();
+    loadExitNodes();
+
+    // track active exit node for selector highlight
+    const activeExitPeer = (d.peers || []).find(p => p.exit_node);
+    _activeExitNodeIp = activeExitPeer ? (activeExitPeer.ip || '') : '';
+
+    // health warnings
+    if (d.health && d.health.length) {
+      healthEl.style.display = 'block';
+      healthEl.textContent   = d.health.join(' · ');
+    } else {
+      healthEl.style.display = 'none';
+    }
+
+    // peers list
+    if (d.peers && d.peers.length) {
+      peersWrap.style.display = 'block';
+      peersList.innerHTML = '';
+      for (const peer of d.peers) {
+        const isExitActive = peer.exit_node;
+        const canExit      = peer.exit_node_option;
+        const traffic      = (peer.rx_bytes || peer.tx_bytes)
+          ? `↓${_bytesHuman(peer.rx_bytes)} ↑${_bytesHuman(peer.tx_bytes)}`
+          : '';
+        const row = document.createElement('div');
+        row.className = 'vpn-peer';
+        row.innerHTML = `
+          <div class="vpn-peer-dot" style="background:${peer.online ? 'var(--green)' : 'var(--muted)'}${peer.online ? ';box-shadow:0 0 5px var(--green)' : ''}"></div>
+          <span style="font-size:14px;line-height:1;flex-shrink:0">${_osIcon(peer.os)}</span>
+          <span class="vpn-peer-name" title="${peer.dns_name || peer.ip}">${peer.hostname || peer.ip}</span>
+          <span class="vpn-peer-ip">${peer.ip || ''}</span>
+          ${traffic ? `<span class="vpn-peer-traffic">${traffic}</span>` : ''}
+          ${(canExit || isExitActive) ? `<button class="vpn-peer-exit-btn${isExitActive ? ' vpn-peer-exit-active' : ''}" onclick="setExitNode('${isExitActive ? '' : peer.ip}')" title="${isExitActive ? 'Clear exit node' : 'Route all traffic through this device'}">${isExitActive ? 'Exit ✓' : 'Exit'}</button>` : ''}
+        `;
+        peersList.appendChild(row);
+      }
+    } else {
+      peersWrap.style.display = 'none';
+    }
+  } catch (err) {
+    console.error('VPN status error', err);
+  }
+}
+
+async function toggleVpn() {
+  const btn    = document.getElementById('btn-vpn-toggle');
+  const action = _vpnConnected ? 'disconnect' : 'connect';
+  btn.disabled    = true;
+  btn.textContent = action === 'connect' ? 'Connecting…' : 'Disconnecting…';
+  try {
+    const res = await fetch('/api/vpn/toggle', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ action }),
+    });
+    const d = await res.json();
+    if (d.ok) {
+      showToast(action === 'connect' ? 'Tailscale connecting…' : 'Tailscale disconnected', 'success');
+      setTimeout(loadVpnStatus, 2000);
+    } else {
+      showToast(d.error || 'VPN toggle failed', 'error');
+      btn.disabled = false;
+      loadVpnStatus();
+    }
+  } catch {
+    showToast('VPN request failed', 'error');
+    btn.disabled = false;
+    loadVpnStatus();
+  }
+}
+
+function _countryFlag(code) {
+  if (!code || code.length !== 2) return '🌐';
+  return String.fromCodePoint(
+    ...code.toUpperCase().split('').map(c => 0x1F1E6 + c.charCodeAt(0) - 65)
+  );
+}
+
+async function loadVpnLocation() {
+  try {
+    const res = await fetch('/api/location');
+    const d   = await res.json();
+    if (d.error) return;
+
+    const row   = document.getElementById('vpn-location-row');
+    const flag  = document.getElementById('vpn-loc-flag');
+    const place = document.getElementById('vpn-loc-place');
+    const ip    = document.getElementById('vpn-loc-ip');
+    const isp   = document.getElementById('vpn-loc-isp');
+
+    row.style.display  = 'block';
+    flag.textContent   = _countryFlag(d.country);
+    place.textContent  = [d.city, d.region, d.country].filter(Boolean).join(', ');
+    ip.textContent     = d.ip || '';
+    // Strip ASN prefix from org (e.g. "AS7922 Comcast" → "Comcast")
+    isp.textContent    = d.org ? d.org.replace(/^AS\d+\s*/, '') : '';
+  } catch { /* non-critical */ }
+}
+
+async function setExitNode(ip) {
+  try {
+    const res = await fetch('/api/tailscale/exit-node', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ ip }),
+    });
+    const d = await res.json();
+    if (d.ok) {
+      showToast(ip ? `Exit node → ${ip}` : 'Exit node cleared', 'success');
+      setTimeout(loadVpnStatus, 1000);
+    } else {
+      showToast(d.error || 'Failed to set exit node', 'error');
+    }
+  } catch {
+    showToast('Exit node request failed', 'error');
+  }
+}
+
+// ── Exit Node Selector ────────────────────────────────────────────────────────
+
+let _exitNodes = [];
+let _activeExitNodeIp = '';
+
+async function loadExitNodes() {
+  try {
+    const res   = await fetch('/api/tailscale/exit-nodes');
+    const d     = await res.json();
+    const wrap  = document.getElementById('vpn-exit-wrap');
+    const none  = document.getElementById('vpn-exit-none');
+    const list  = document.getElementById('vpn-exit-nodes');
+
+    if (!d.available) { wrap.style.display = 'none'; return; }
+    wrap.style.display = 'block';
+
+    if (!d.nodes || d.nodes.length === 0) {
+      none.style.display = 'block';
+      list.style.display = 'none';
+      return;
+    }
+
+    none.style.display = 'none';
+    list.style.display = 'block';
+    _exitNodes = d.nodes;
+    renderExitNodes(_exitNodes);
+  } catch { /* non-critical */ }
+}
+
+function renderExitNodes(nodes) {
+  const listEl = document.getElementById('vpn-exit-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  // "No exit node" / direct connection row
+  const clearRow = document.createElement('div');
+  clearRow.style.cssText = 'display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;background:' + (_activeExitNodeIp ? 'transparent' : 'rgba(99,102,241,.15)') + ';border:1px solid ' + (_activeExitNodeIp ? 'transparent' : 'var(--accent)') + ';transition:background .15s';
+  clearRow.innerHTML = '<span style="font-size:14px">🌐</span><span style="flex:1;font-size:12px;color:var(--text)">Direct connection</span>' + (!_activeExitNodeIp ? '<span style="font-size:10px;color:var(--accent)">active</span>' : '');
+  clearRow.onclick   = () => setExitNode('');
+  clearRow.onmouseenter = () => { if (_activeExitNodeIp) clearRow.style.background = 'var(--surface2)'; };
+  clearRow.onmouseleave = () => { if (_activeExitNodeIp) clearRow.style.background = 'transparent'; };
+  listEl.appendChild(clearRow);
+
+  for (const n of nodes) {
+    const isActive = n.ip === _activeExitNodeIp;
+    const flag     = _countryFlag(n.country_code);
+    const label    = [n.city, n.country].filter(Boolean).join(', ') || n.hostname;
+    const row      = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;background:' + (isActive ? 'rgba(99,102,241,.15)' : 'transparent') + ';border:1px solid ' + (isActive ? 'var(--accent)' : 'transparent') + ';transition:background .15s';
+    row.innerHTML = `
+      <span style="font-size:14px">${flag}</span>
+      <span style="flex:1;min-width:0">
+        <span style="font-size:12px;color:var(--text);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label}</span>
+        <span style="font-size:10px;color:var(--muted)">${n.hostname}</span>
+      </span>
+      <span style="width:7px;height:7px;border-radius:50%;background:${n.online ? 'var(--green)' : 'var(--muted)'};flex-shrink:0" title="${n.online ? 'Online' : 'Offline'}"></span>
+      ${isActive ? '<span style="font-size:10px;color:var(--accent)">active</span>' : ''}
+    `;
+    row.onclick       = () => setExitNode(isActive ? '' : n.ip);
+    row.onmouseenter  = () => { if (!isActive) row.style.background = 'var(--surface2)'; };
+    row.onmouseleave  = () => { if (!isActive) row.style.background = 'transparent'; };
+    listEl.appendChild(row);
+  }
+}
+
+function filterExitNodes() {
+  const q = (document.getElementById('vpn-exit-search')?.value || '').toLowerCase().trim();
+  if (!q) { renderExitNodes(_exitNodes); return; }
+  renderExitNodes(_exitNodes.filter(n =>
+    (n.country || '').toLowerCase().includes(q) ||
+    (n.city    || '').toLowerCase().includes(q) ||
+    (n.hostname|| '').toLowerCase().includes(q)
+  ));
+}
+
+// ── Smart Connect AI ──────────────────────────────────────────────────────────
+
+let _bandMode = 'ai';   // 'ai' | '2.4' | '5'
+
+async function loadAIStatus() {
+  try {
+    const res = await fetch('/api/ai/status');
+    const d   = await res.json();
+    _renderAIState(d);
+  } catch { /* non-critical */ }
+}
+
+function _renderAIState(d) {
+  const dot      = document.getElementById('ai-status-dot');
+  const text     = document.getElementById('ai-status-text');
+  const pulse    = document.getElementById('ai-pulse');
+  const logEl    = document.getElementById('ai-log');
+
+  if (d.enabled) {
+    pulse.style.display    = 'block';
+    dot.style.background   = 'var(--accent)';
+    dot.style.boxShadow    = '0 0 8px var(--accent)';
+    text.textContent       = d.status || 'Monitoring…';
+    text.style.color       = 'var(--text)';
+  } else {
+    pulse.style.display    = 'none';
+    dot.style.background   = 'var(--muted)';
+    dot.style.boxShadow    = 'none';
+    if (_bandMode === '2.4') {
+      text.textContent   = 'Pinned to 2.4 GHz — AI optimization paused.';
+      text.style.color   = 'var(--yellow)';
+    } else if (_bandMode === '5') {
+      text.textContent   = 'Pinned to 5 GHz — AI optimization paused.';
+      text.style.color   = 'var(--blue)';
+    } else {
+      text.textContent   = 'Smart Connect disabled. Select AI to enable automatic band switching.';
+      text.style.color   = 'var(--muted)';
+    }
+  }
+
+  // Render log entries
+  if (!d.log || !d.log.length) { logEl.innerHTML = ''; return; }
+  logEl.innerHTML = d.log.map(entry => {
+    const t   = new Date(entry.ts * 1000);
+    const ts  = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `<div class="ai-entry ${entry.action}">
+      <span class="ai-time">${ts}</span>
+      <span class="ai-msg">${entry.message}</span>
+    </div>`;
+  }).join('');
+}
+
+async function setBandMode(mode) {
+  _bandMode = mode;
+
+  // Update button states
+  document.querySelectorAll('.band-mode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+
+  if (mode === 'ai') {
+    // Enable AI optimizer
+    await fetch('/api/ai/toggle', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true }),
+    });
+    showToast('Smart Connect AI enabled', 'success');
+    setTimeout(loadAIStatus, 500);
+    return;
+  }
+
+  // Disable AI before manual switch
+  await fetch('/api/ai/toggle', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false }),
+  });
+
+  // Try to find and connect to the desired band variant
+  const currentSSID = document.getElementById('stat-ssid').textContent.trim();
+  const currentBand = document.getElementById('stat-band').textContent.trim();
+  const targetBand  = mode === '2.4' ? '2.4 GHz' : '5 GHz';
+
+  if (!currentSSID || currentSSID === '—') {
+    showToast('Not connected to WiFi', 'error');
+    _renderAIState({ enabled: false, status: '', log: [] });
+    return;
+  }
+
+  if (currentBand === targetBand) {
+    showToast(`Already on ${targetBand}`, 'success');
+    _renderAIState({ enabled: false, status: '', log: [] });
+    return;
+  }
+
+  // Scan for the target band variant
+  showToast(`Scanning for ${targetBand} network…`);
+  try {
+    const res  = await fetch('/api/scan');
+    const data = await res.json();
+    const nets = data.networks || [];
+
+    let target = null;
+    if (mode === '5') {
+      // Look for 5 GHz variant of current SSID
+      const variants = new Set([
+        currentSSID + '_5G', currentSSID + '-5G', currentSSID + ' 5G',
+        currentSSID + '_5GHz', currentSSID + '-5GHz',
+      ]);
+      target = nets.find(n => n.band === '5 GHz' && (
+        variants.has(n.ssid) ||
+        n.ssid.replace(/_5G$|-5G$| 5G$|_5GHz$|-5GHz$/,'') === currentSSID
+      ));
+    } else {
+      // Look for 2.4 GHz variant of current SSID
+      const base = currentSSID.replace(/_5G$|-5G$| 5G$|_5GHz$|-5GHz$/,'');
+      target = nets.find(n => n.band === '2.4 GHz' && (n.ssid === currentSSID || n.ssid === base));
+    }
+
+    if (!target) {
+      showToast(`No ${targetBand} variant found for "${currentSSID}"`, 'error');
+      _renderAIState({ enabled: false, status: '', log: [] });
+      return;
+    }
+
+    // Attempt to connect
+    showToast(`Switching to ${target.ssid} (${targetBand})…`);
+    const conn = await fetch('/api/connect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ssid: target.ssid, password: '' }),
+    });
+    const cdata = await conn.json();
+    if (cdata.ok) {
+      showToast(`Switching to ${target.ssid} (${targetBand})…`);
+      // macOS roaming takes 3–8s — poll until the band actually changes
+      let attempts = 0;
+      const poll = async () => {
+        await loadCurrent();
+        await loadNetworkInfo();
+        const actualBand = document.getElementById('stat-band').textContent.trim();
+        if (actualBand === targetBand) {
+          showToast(`Pinned to ${targetBand} — ${target.ssid}`, 'success');
+          return;
+        }
+        attempts++;
+        if (attempts < 8) {           // up to ~12 seconds
+          setTimeout(poll, 1500);
+        } else {
+          showToast(`Switch initiated but band hasn't changed — may need credentials`, 'error');
+          // Snap button back to reflect actual current band
+          const cur = document.getElementById('stat-band').textContent.trim();
+          _bandMode = cur === '5 GHz' ? '5' : cur === '2.4 GHz' ? '2.4' : 'ai';
+          document.querySelectorAll('.band-mode-btn').forEach(b =>
+            b.classList.toggle('active', b.dataset.mode === _bandMode)
+          );
+        }
+      };
+      setTimeout(poll, 1500);
+    } else {
+      showToast(cdata.error || `Switch to ${targetBand} failed`, 'error');
+    }
+  } catch {
+    showToast('Scan failed', 'error');
+  }
+  _renderAIState({ enabled: false, status: '', log: [] });
+  setTimeout(loadAIStatus, 1000);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+
+(async function init() {
+  await loadCurrent();
+  startStream();
+  loadRecommendations();
+  triggerScan();
+  loadNetworkInfo();
+  loadVpnStatus();
+  loadAIStatus();
+  initWifiStatus();
+  initGateway();
+
+  setInterval(loadCurrent,       5000);
+  setInterval(tickRecsCountdown, 1000);
+  setInterval(() => triggerScan(true), 30000);
+  setInterval(loadVpnStatus,    10000);
+  setInterval(loadVpnLocation,  60000);
+  setInterval(loadExitNodes,    30000);
+  setInterval(loadNetworkInfo,  30000);
+  setInterval(loadAIStatus,      5000);
+})();
+</script>
+</body>
+</html>
